@@ -1,120 +1,63 @@
-// Guide : méthode, règles muscle, erreurs, plateau, signaux d'alerte, phases.
+// Aide pratique centrée sur le suivi en salle et la perte de poids.
 
-import { useState, type ReactNode } from "react";
 import { Panel, SectionTitle } from "../components/ui-kit";
-import { INTENSIFICATION, MISTAKES, MUSCLE_RULES, PHASES, PLATEAU_PROTOCOL, RED_FLAGS } from "../lib/program";
-import { currentWeight, phaseFor } from "../lib/calc";
-import { useStore } from "../lib/store";
 
 function GuidePage() {
-  const s = useStore();
-  const active = phaseFor(currentWeight(s));
-
   return (
     <>
-      <SectionTitle sub="Le programme, en clair. Ouvre une section quand tu en as besoin.">Guide</SectionTitle>
+      <SectionTitle sub="Quelques repères simples pour utiliser tes données et voir tes progrès.">Conseils</SectionTitle>
 
-      <Panel title="Construire du muscle en perdant du gras">
-        <ul className="space-y-2">
-          {MUSCLE_RULES.map((r, i) => (
-            <li key={i} className="flex gap-2.5 text-[13px] leading-relaxed text-ink-dim">
-              <span className="mt-1.5 inline-block h-1 w-1 shrink-0 rounded-full bg-accent" />
-              {r}
-            </li>
-          ))}
+      <Panel title="1. Note chaque séance">
+        <ul className="space-y-2 text-[12.5px] leading-relaxed text-ink-dim">
+          <li>• Choisis la date, puis ajoute les machines, haltères ou exercices que tu as réellement utilisés.</li>
+          <li>• Pour chaque série de musculation, note la charge en kilogrammes et le nombre de répétitions.</li>
+          <li>• Pour le tapis, le vélo ou le rameur, note la durée et, quand elle est disponible, la distance.</li>
+          <li>• Ajoute une note si tu veux garder une trace de tes sensations ou des consignes du coach.</li>
         </ul>
       </Panel>
 
-      <Panel title="Paliers de calories" delay={60}>
-        <div className="overflow-hidden rounded-[10px] border border-line">
-          <table className="w-full font-mono text-[11px]">
-            <thead>
-              <tr className="bg-surface-2 text-ink-faint">
-                <th className="px-2 py-2 text-left font-normal">Poids</th>
-                <th className="px-1 py-2 text-right font-normal">kcal</th>
-                <th className="px-1 py-2 text-right font-normal">P</th>
-                <th className="px-1 py-2 text-right font-normal">G</th>
-                <th className="px-2 py-2 text-right font-normal">L</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PHASES.map((p, i) => {
-                const on = p === active;
-                return (
-                  <tr key={i} className={on ? "bg-accent/10 text-ink" : "text-ink-dim"}>
-                    <td className="px-2 py-1.5 text-left">
-                      {p.max === 999 ? "150+" : p.min === 0 ? "< 100" : `${p.min}-${p.max}`}
-                      {on && <span className="ml-1 text-accent">•</span>}
-                    </td>
-                    <td className="px-1 py-1.5 text-right">{p.kcal}</td>
-                    <td className="px-1 py-1.5 text-right">{p.prot}</td>
-                    <td className="px-1 py-1.5 text-right">{p.carbs}</td>
-                    <td className="px-2 py-1.5 text-right">{p.fat}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-2 text-[11px] text-ink-faint">Les macros s'ajustent automatiquement dès que ton poids change de palier.</p>
+      <Panel title="2. Comprends ta progression" delay={50}>
+        <ul className="space-y-2 text-[12.5px] leading-relaxed text-ink-dim">
+          <li>• Avant un exercice, regarde la ligne « Dernière fois » pour retrouver ta précédente performance.</li>
+          <li>• Compare les mêmes machines et les mêmes réglages : les chiffres ne sont pas toujours comparables d'un appareil à l'autre.</li>
+          <li>• Cherche d'abord des répétitions propres et régulières. Augmente la charge progressivement, sans sacrifier la technique.</li>
+          <li>• La page Progrès conserve la meilleure charge notée pour chaque exercice et tes séances récentes.</li>
+        </ul>
       </Panel>
 
-      <Panel title="Sections détaillées" delay={100}>
-        <Acc title="Progresser avec 2 haltères de 10 kg">
-          <ul className="space-y-2">
-            {INTENSIFICATION.map((x, i) => (
-              <li key={i}>
-                <b className="text-ink">
-                  Mois {x.months} — {x.method}.
-                </b>{" "}
-                {x.how}
-              </li>
-            ))}
-          </ul>
-        </Acc>
-        <Acc title="Protocole anti-stagnation (plateau ≥ 14 jours)">
-          <List items={PLATEAU_PROTOCOL} />
-        </Acc>
-        <Acc title="10 erreurs qui font échouer">
-          <List items={MISTAKES} ordered />
-        </Acc>
-        <Acc title="Signaux d'alerte — consulte un médecin">
-          <List items={RED_FLAGS} />
-        </Acc>
+      <Panel title="3. Suis aussi ton corps" delay={100}>
+        <ul className="space-y-2 text-[12.5px] leading-relaxed text-ink-dim">
+          <li>• Pèse-toi dans des conditions comparables, idéalement le matin. Regarde la tendance et la moyenne, pas une seule journée.</li>
+          <li>• Mesure ton tour de taille environ une fois par semaine, au même endroit et sans serrer le mètre.</li>
+          <li>• Une baisse de poids n'est pas le seul progrès : les mensurations, la régularité et les performances en salle comptent aussi.</li>
+        </ul>
       </Panel>
 
-      <p className="px-1 pb-2 text-[11px] leading-relaxed text-ink-faint">
-        Programme général basé sur l'équation de Mifflin-St Jeor et les recommandations usuelles en protéines (1,6 à 2 g/kg)
-        pour préserver la masse maigre en déficit. Il ne remplace pas un avis médical individualisé — un bilan sanguin de
-        départ est recommandé.
-      </p>
+      <Panel title="4. Garde le journal alimentaire" delay={150}>
+        <p className="text-[12.5px] leading-relaxed text-ink-dim">
+          Le suivi des repas et des calories reste utile pour comprendre tes apports pendant la perte de poids. Les valeurs
+          affichées sont des estimations : pèse les portions lorsque c'est possible et évite de considérer une estimation
+          calorique comme une mesure exacte de ce que tu as brûlé à la salle.
+        </p>
+      </Panel>
+
+      <Panel title="5. Fais de la sécurité une priorité" delay={200}>
+        <p className="text-[12.5px] leading-relaxed text-ink-dim">
+          Utilise le programme établi avec ton coach ou le personnel de la salle : cette application sert à enregistrer
+          ton entraînement, pas à remplacer un encadrement. Apprends le réglage des machines et la bonne technique avant
+          d'augmenter les charges. Arrête l'exercice en cas de douleur inhabituelle, de vertige ou d'essoufflement anormal,
+          et demande un avis médical si nécessaire.
+        </p>
+      </Panel>
+
+      <Panel title="Tes données et tes sauvegardes" delay={250}>
+        <p className="text-[12.5px] leading-relaxed text-ink-dim">
+          Les données sont conservées dans le stockage du navigateur sur cet appareil. Elles ne se synchronisent pas
+          automatiquement entre plusieurs téléphones. Ouvre Réglages → Sauvegarde et exporte régulièrement le fichier
+          JSON pour conserver une copie ou transférer ton suivi.
+        </p>
+      </Panel>
     </>
-  );
-}
-
-function Acc({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="border-b border-line last:border-b-0">
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-3 py-3 text-left">
-        <span className="text-[13.5px] font-medium">{title}</span>
-        <span className={`font-mono text-[14px] text-accent transition-transform ${open ? "rotate-45" : ""}`}>+</span>
-      </button>
-      {open && <div className="fade-in pb-3.5 text-[12.5px] leading-relaxed text-ink-dim">{children}</div>}
-    </div>
-  );
-}
-
-function List({ items, ordered }: { items: string[]; ordered?: boolean }) {
-  return (
-    <ol className="space-y-2">
-      {items.map((x, i) => (
-        <li key={i} className="flex gap-2.5">
-          <span className="shrink-0 font-mono text-[11px] text-accent">{ordered ? `${i + 1}.` : "—"}</span>
-          <span>{x}</span>
-        </li>
-      ))}
-    </ol>
   );
 }
 

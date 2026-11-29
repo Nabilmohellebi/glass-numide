@@ -1,7 +1,7 @@
 // Calculs dérivés : phase, moyennes, vitesse de perte, projection, volume, séries.
 
 import { PHASES, STEP_TARGETS, SPLITS, type Phase } from "./program";
-import type { AppState, SessionLog } from "./store";
+import type { AppState, GymExerciseLog, GymSession, SessionLog } from "./store";
 import { todayISO } from "./store";
 
 export const fmt = (n: number, d = 1) =>
@@ -167,19 +167,54 @@ export function sessionVolume(session: SessionLog | undefined): number {
   return total;
 }
 
-/** Volume total soulevé par semaine ISO, pour le graphique de progression musculaire. */
+/** Volume des séries de musculation du nouveau journal salle. */
+export function gymSessionVolume(session: GymSession | undefined): number {
+  if (!session) return 0;
+  return session.exercises.reduce(
+    (total, exercise) =>
+      total +
+      exercise.sets.reduce(
+        (sum, set) => sum + (set.kg != null && set.reps != null ? set.kg * set.reps : 0),
+        0,
+      ),
+    0,
+  );
+}
+
+/** Dernière séance où cet exercice a été noté, pour comparer les performances. */
+export function lastGymPerformance(
+  s: AppState,
+  exerciseName: string,
+  excludeISO: string,
+): { iso: string; exercise: GymExerciseLog } | null {
+  const normalized = exerciseName.trim().toLocaleLowerCase();
+  const dates = Object.keys(s.gymSessions ?? {})
+    .filter((date) => date !== excludeISO)
+    .sort()
+    .reverse();
+  for (const iso of dates) {
+    const exercise = s.gymSessions[iso]?.exercises.find(
+      (entry) => entry.name.toLocaleLowerCase() === normalized,
+    );
+    if (exercise) return { iso, exercise };
+  }
+  return null;
+}
+
+/** Volume hebdomadaire combiné, y compris les séances de l'ancien format. */
 export function weeklyVolumes(s: AppState, weeks = 8) {
   const buckets = new Map<string, number>();
-  for (const [iso, session] of Object.entries(s.sessions)) {
-    const vol = sessionVolume(session);
-    if (!vol) continue;
+  const add = (iso: string, volume: number) => {
+    if (!volume) return;
     const d = isoToDate(iso);
     const monday = new Date(d);
     const dow = (d.getDay() + 6) % 7;
     monday.setDate(d.getDate() - dow);
     const key = monday.toLocaleDateString("sv-SE");
-    buckets.set(key, (buckets.get(key) ?? 0) + vol);
-  }
+    buckets.set(key, (buckets.get(key) ?? 0) + volume);
+  };
+  for (const [iso, session] of Object.entries(s.sessions)) add(iso, sessionVolume(session));
+  for (const [iso, session] of Object.entries(s.gymSessions ?? {})) add(iso, gymSessionVolume(session));
   return [...buckets.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(-weeks);
 }
 
@@ -200,9 +235,14 @@ export function sessionsThisWeek(s: AppState): number {
   const now = new Date();
   const dow = (now.getDay() + 6) % 7;
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
-  return Object.entries(s.sessions).filter(
-    ([iso, ses]) => isoToDate(iso) >= monday && (ses.done || sessionVolume(ses) > 0),
-  ).length;
+  const dates = new Set<string>();
+  for (const [iso, session] of Object.entries(s.sessions)) {
+    if (isoToDate(iso) >= monday && (session.done || sessionVolume(session) > 0)) dates.add(iso);
+  }
+  for (const [iso, session] of Object.entries(s.gymSessions ?? {})) {
+    if (isoToDate(iso) >= monday && (session.done || session.exercises.length > 0)) dates.add(iso);
+  }
+  return dates.size;
 }
 
 /** Jours consécutifs avec au moins une action enregistrée (pesée, repas, séance, checklist). */
@@ -215,6 +255,7 @@ export function streak(s: AppState): number {
       s.weights[iso] !== undefined ||
       (s.meals[iso]?.length ?? 0) > 0 ||
       s.sessions[iso] !== undefined ||
+      (s.gymSessions[iso] !== undefined && (s.gymSessions[iso]!.done || s.gymSessions[iso]!.exercises.length > 0)) ||
       Object.values(s.checklists[iso] ?? {}).some(Boolean);
     if (active) count++;
     else if (i > 0) break;

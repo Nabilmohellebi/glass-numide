@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { Gauge } from "../components/gauge";
+import { InstallBanner } from "../components/install-banner";
 import { Bar, Button, Panel, Plate, useToast } from "../components/ui-kit";
 import { addWater, setSteps, setWeight, setWellbeing, todayISO, toggleCheck, useStore } from "../lib/store";
 import {
@@ -56,6 +57,7 @@ function Dashboard() {
   return (
     <>
       {node}
+      <InstallBanner />
 
       <section className="panel hatch rise relative mb-3.5 overflow-hidden p-4">
         <div className="flex items-center gap-4">

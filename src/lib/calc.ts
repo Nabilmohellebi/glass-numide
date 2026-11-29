@@ -1,6 +1,6 @@
 // Calculs dérivés : phase, moyennes, vitesse de perte, projection, volume, séries.
 
-import { PHASES, STEP_TARGETS, SPLITS, type Phase } from "./program";
+import { PHASES, STEP_TARGETS, type Phase } from "./program";
 import type { AppState, GymExerciseLog, GymSession, SessionLog } from "./store";
 import { todayISO } from "./store";
 
@@ -261,12 +261,6 @@ export function streak(s: AppState): number {
     else if (i > 0) break;
   }
   return count;
-}
-
-export function todayWorkout(s: AppState, dayName: string) {
-  const split = SPLITS[s.split];
-  const key = split.week[dayName];
-  return { split, key };
 }
 
 // ---------- Bien-être ----------

@@ -26,7 +26,7 @@ const EXERCISES: { name: string; kind: GymExerciseKind }[] = [
   { name: "Pec deck", kind: "strength" },
   { name: "Développé-assis à la machine", kind: "strength" },
   { name: "Tirage au menton avec barre", kind: "strength" },
-  { name: "Développé-avant avec barre", kind: "strength" },
+  { name: "Développé militaire assis avec barre", kind: "strength" },
   { name: "Tirage nuque à la poulie", kind: "strength" },
   { name: "Tirage vertical", kind: "strength" },
   { name: "Rowing assis", kind: "strength" },
@@ -34,10 +34,11 @@ const EXERCISES: { name: string; kind: GymExerciseKind }[] = [
   { name: "Shoulder press", kind: "strength" },
   { name: "Élévations latérales", kind: "strength" },
   { name: "Curl biceps", kind: "strength" },
-  { name: "Extension triceps poulie", kind: "strength" },
-  { name: "Leg presse", kind: "strength" },
+  { name: "Extension triceps à la corde", kind: "strength" },
+  { name: "Crunch abdominal", kind: "strength" },
+  { name: "Presse à cuisses inclinée (45°)", kind: "strength" },
   { name: "Hack squat", kind: "strength" },
-  { name: "Leg curl", kind: "strength" },
+  { name: "Leg curl allongé", kind: "strength" },
   { name: "Extension lombaire", kind: "strength" },
   { name: "Curl avec haltère", kind: "strength" },
   { name: "Extension-couché avec barre", kind: "strength" },
@@ -54,15 +55,27 @@ const EXERCISES: { name: string; kind: GymExerciseKind }[] = [
   { name: "Escaliers", kind: "cardio" },
 ];
 
+const MY_GYM_ROUTINE: { name: string; kind: GymExerciseKind; reps: number }[] = [
+  { name: "Tirage vertical", kind: "strength", reps: 10 },
+  { name: "Chest press (machine)", kind: "strength", reps: 10 },
+  { name: "Pec deck", kind: "strength", reps: 10 },
+  { name: "Développé militaire assis avec barre", kind: "strength", reps: 10 },
+  { name: "Leg extension", kind: "strength", reps: 10 },
+  { name: "Presse à cuisses inclinée (45°)", kind: "strength", reps: 10 },
+  { name: "Leg curl allongé", kind: "strength", reps: 10 },
+  { name: "Crunch abdominal", kind: "strength", reps: 10 },
+  { name: "Extension triceps à la corde", kind: "strength", reps: 10 },
+];
+
 const LEVEL_B_EXERCISES = [
   "Pec deck",
   "Développé-assis à la machine",
   "Tirage au menton avec barre",
-  "Développé-avant avec barre",
+  "Développé militaire assis avec barre",
   "Tirage nuque à la poulie",
-  "Leg presse",
+  "Presse à cuisses inclinée (45°)",
   "Hack squat",
-  "Leg curl",
+  "Leg curl allongé",
   "Extension lombaire",
   "Curl avec haltère",
   "Extension-couché avec barre",
@@ -123,6 +136,23 @@ function WorkoutPage() {
     toast("Exercice ajouté");
   };
 
+  const addMyGymRoutine = () => {
+    let added = 0;
+    for (const exercise of MY_GYM_ROUTINE) {
+      const alreadyExists = (s.gymSessions[date]?.exercises ?? []).some(
+        (entry) => entry.name.toLocaleLowerCase() === exercise.name.toLocaleLowerCase(),
+      );
+      if (alreadyExists) continue;
+      addGymExercise(date, exercise.name, exercise.kind, exercise.reps);
+      added += 1;
+    }
+    toast(
+      added
+        ? `Ta séance habituelle : ${added} exercice(s) ajouté(s)`
+        : "Ta séance habituelle est déjà enregistrée.",
+    );
+  };
+
   const addLevelBSession = () => {
     let added = 0;
     for (const name of LEVEL_B_EXERCISES) {
@@ -176,6 +206,9 @@ function WorkoutPage() {
           </optgroup>
         </select>
         <Button className="w-full" onClick={addSelectedExercise}>+ Ajouter à la séance</Button>
+        <Button className="mt-2 w-full" variant="ghost" onClick={addMyGymRoutine}>
+          Charger ma séance habituelle · 3 × 10
+        </Button>
         <Button className="mt-2 w-full" variant="ghost" onClick={addLevelBSession}>
           Charger la séance Niveau B · 3 × 10
         </Button>

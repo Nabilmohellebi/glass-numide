@@ -82,6 +82,51 @@ const LEVEL_B_EXERCISES = [
   "Mollets assis",
 ];
 
+const EXERCISE_IMAGE_BASE = "https://raw.githubusercontent.com/MarvinNazari/exercise-images/main/images";
+
+type ExerciseVisualInfo = {
+  id: string;
+  static?: boolean;
+  tip?: string;
+};
+
+// Les deux images (départ/fin) permettent de comprendre le trajet du mouvement.
+const EXERCISE_VISUALS: Record<string, ExerciseVisualInfo> = {
+  "Chest press (machine)": { id: "chest-press-machine", tip: "Dos calé contre le dossier : pousse les poignées vers l'avant, puis reviens lentement." },
+  "Développé couché": { id: "bench-press", tip: "Allongé sur le banc, descends la barre vers la poitrine puis pousse. Fais-toi aider pour le placement." },
+  "Développé incliné": { id: "incline-bench-press", tip: "Même principe que le développé couché, sur un banc incliné." },
+  "Pec deck": { id: "pec-deck", tip: "Garde les coudes légèrement fléchis et rapproche les bras devant la poitrine." },
+  "Développé-assis à la machine": { id: "chest-press-machine", tip: "Dos calé contre le dossier : pousse les poignées vers l'avant, puis reviens lentement." },
+  "Tirage au menton avec barre": { id: "upright-row", tip: "Monte la barre près du buste sans hausser excessivement les épaules ni forcer l'amplitude." },
+  "Développé militaire assis avec barre": { id: "overhead-press", tip: "Pousse la charge au-dessus de la tête. Dans ta salle, reste assis avec le dos appuyé; l'illustration montre le mouvement vertical." },
+  "Tirage nuque à la poulie": { id: "lat-pulldown", tip: "L'illustration montre le tirage devant la poitrine : privilégie cette variante plutôt que de tirer derrière la nuque." },
+  "Tirage vertical": { id: "lat-pulldown", tip: "Assis, poitrine ouverte : tire la barre vers le haut de la poitrine sans balancer le buste." },
+  "Rowing assis": { id: "seated-cable-row", tip: "Tire la poignée vers le bas du ventre en gardant le buste stable." },
+  "Rowing machine": { id: "seated-cable-row", tip: "Tire les poignées vers le ventre en rapprochant les omoplates, sans te balancer." },
+  "Shoulder press": { id: "overhead-press", tip: "Pousse la charge au-dessus de la tête sans cambrer le bas du dos." },
+  "Élévations latérales": { id: "lateral-raises", tip: "Monte les bras sur les côtés jusqu'à hauteur confortable, sans élan." },
+  "Curl biceps": { id: "biceps-curl", tip: "Garde les coudes près du corps et plie les bras sans balancer le buste." },
+  "Extension triceps à la corde": { id: "tricep-pushdowns", tip: "Coudes près du corps : pousse la corde vers le bas puis remonte avec contrôle." },
+  "Crunch abdominal": { id: "crunches", tip: "Enroule doucement le haut du dos; ne tire pas sur la nuque." },
+  "Presse à cuisses inclinée (45°)": { id: "leg-press", tip: "Pousse la plateforme sans verrouiller les genoux et sans décoller le bassin du dossier." },
+  "Hack squat": { id: "hack-squat", tip: "Garde le dos contre le dossier et descends dans une amplitude confortable." },
+  "Leg curl allongé": { id: "leg-curl", tip: "Allongé sur le ventre, ramène les talons vers les fesses puis redescends lentement." },
+  "Extension lombaire": { id: "back-extensions", tip: "Garde le mouvement contrôlé et évite de partir en hyperextension." },
+  "Curl avec haltère": { id: "biceps-curl", tip: "Garde les coudes près du corps et plie les bras sans balancer le buste." },
+  "Extension-couché avec barre": { id: "skull-crushers", tip: "Garde les bras stables et fléchis les coudes avec une charge légère et contrôlée." },
+  "Mollets assis": { id: "seated-calf-raise", tip: "Monte les talons, marque une courte pause puis redescends progressivement." },
+  "Presse à cuisses": { id: "leg-press", tip: "Pousse la plateforme sans verrouiller les genoux et sans décoller le bassin du dossier." },
+  "Leg extension": { id: "leg-extension", tip: "Depuis la position assise, tends les genoux puis redescends doucement." },
+  "Hip thrust": { id: "hip-thrusts", tip: "Pousse par les talons et contracte les fessiers sans cambrer exagérément le dos." },
+  "Mollets machine": { id: "seated-calf-raise-machine", tip: "Monte les talons, marque une courte pause puis redescends progressivement." },
+  "Abdominaux machine": { id: "machine-abdominal-crunch", tip: "Enroule le buste contre la résistance sans tirer sur la tête ni donner d'à-coups." },
+  "Tapis de course": { id: "treadmill-incline-walk", static: true, tip: "Commence par une marche confortable, tapis à plat, puis ajuste progressivement." },
+  "Vélo": { id: "stationary-bike", static: true, tip: "Règle la selle pour garder les genoux légèrement fléchis en bas du pédalage." },
+  "Vélo elliptique": { id: "elliptical", tip: "Garde le buste droit et fais un mouvement fluide, sans forcer la résistance." },
+  "Rameur": { id: "rowing-machine", tip: "Pousse d'abord avec les jambes, puis accompagne avec le buste et les bras." },
+  "Escaliers": { id: "stair-climber", static: true, tip: "Monte à une allure facile et tiens-toi légèrement aux poignées si nécessaire." },
+};
+
 function formatDate(iso: string) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString("fr-FR", {
     weekday: "long",
@@ -173,6 +218,9 @@ function WorkoutPage() {
     <>
       {node}
       <SectionTitle sub="Enregistre ce que tu fais réellement à la salle, exercice par exercice.">Séance</SectionTitle>
+      <p className="mb-3 text-[11px] leading-relaxed text-ink-faint">
+        Chaque mouvement affiche sa position de départ et sa position finale. Ce sont des repères visuels : demande au coach de vérifier ton placement.
+      </p>
 
       <Panel title="Date de la séance">
         <input
@@ -205,6 +253,10 @@ function WorkoutPage() {
             ))}
           </optgroup>
         </select>
+        <ExerciseVisual name={choice} compact />
+        <p className="mt-1 text-[9px] text-ink-faint">
+          Illustrations : <a className="underline" href="https://github.com/MarvinNazari/exercise-images" target="_blank" rel="noreferrer">Open Exercise Illustrations (licence CC0)</a>.
+        </p>
         <Button className="w-full" onClick={addSelectedExercise}>+ Ajouter à la séance</Button>
         <Button className="mt-2 w-full" variant="ghost" onClick={addMyGymRoutine}>
           Charger ma séance habituelle · 3 × 10
@@ -296,6 +348,40 @@ function WorkoutPage() {
   );
 }
 
+function ExerciseVisual({ name, compact = false }: { name: string; compact?: boolean }) {
+  const visual = EXERCISE_VISUALS[name];
+  if (!visual) {
+    return (
+      <div className={`mt-2 rounded-xl border border-line bg-surface px-3 py-3 text-[10px] text-ink-faint ${compact ? "max-w-[280px]" : ""}`}>
+        Illustration non disponible pour cet exercice personnalisé.
+      </div>
+    );
+  }
+
+  const frames = visual.static ? ["hold"] : ["start", "end"];
+  return (
+    <div className={`mt-2 ${compact ? "max-w-[300px]" : ""}`}>
+      <div className={`grid gap-2 ${frames.length === 1 ? "grid-cols-1 max-w-[150px]" : "grid-cols-2"}`}>
+        {frames.map((frame, index) => (
+          <figure key={frame} className="min-w-0">
+            <img
+              src={`${EXERCISE_IMAGE_BASE}/${visual.id}/${frame}.webp`}
+              alt={`${name} — ${visual.static ? "position de référence" : index === 0 ? "position de départ" : "position finale"}`}
+              loading="lazy"
+              decoding="async"
+              className={`w-full rounded-lg border border-line bg-[#202126] object-contain ${compact ? "h-[76px]" : "h-[112px]"}`}
+            />
+            <figcaption className="mt-1 text-center text-[9px] uppercase tracking-[0.05em] text-ink-faint">
+              {visual.static ? "Position" : index === 0 ? "Départ" : "Fin"}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      {visual.tip && <p className="mt-1.5 text-[10px] leading-relaxed text-ink-dim">{visual.tip}</p>}
+    </div>
+  );
+}
+
 function ExerciseCard({
   exercise,
   date,
@@ -329,6 +415,8 @@ function ExerciseCard({
         </div>
         <button type="button" onClick={onRemove} className="rounded-md px-2 text-lg leading-5 text-ink-faint" aria-label={`Supprimer ${exercise.name}`}>×</button>
       </div>
+
+      <ExerciseVisual name={exercise.name} />
 
       {previous && (
         <div className="mt-2 rounded-[9px] bg-surface px-2.5 py-2">

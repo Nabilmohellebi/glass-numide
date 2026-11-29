@@ -32,6 +32,8 @@ export type GymExerciseLog = {
   name: string;
   kind: GymExerciseKind;
   sets: GymSetLog[];
+  targetSets?: number;
+  targetReps?: number;
   minutes: number | null;
   distanceKm: number | null;
   notes: string;
@@ -326,7 +328,12 @@ function emptyGymSession(): GymSession {
   return { name: "Séance de salle", exercises: [], notes: "", done: false };
 }
 
-export function addGymExercise(iso: string, name: string, kind: GymExerciseKind) {
+export function addGymExercise(
+  iso: string,
+  name: string,
+  kind: GymExerciseKind,
+  targetReps: number | null = null,
+) {
   const cleanName = name.trim();
   if (!cleanName) return;
   update((s) => {
@@ -337,6 +344,8 @@ export function addGymExercise(iso: string, name: string, kind: GymExerciseKind)
       name: cleanName,
       kind,
       sets: kind === "strength" ? [{ kg: null, reps: null }, { kg: null, reps: null }, { kg: null, reps: null }] : [],
+      targetSets: kind === "strength" ? 3 : undefined,
+      targetReps: kind === "strength" ? targetReps ?? undefined : undefined,
       minutes: null,
       distanceKm: null,
       notes: "",

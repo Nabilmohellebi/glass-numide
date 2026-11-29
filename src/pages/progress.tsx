@@ -37,7 +37,35 @@ function ProgressPage() {
     .map((k) => ({ iso: k, v: s.waist[k]! }));
   const waistDelta = waistPoints.length > 1 ? waistPoints[0]!.v - waistPoints[waistPoints.length - 1]!.v : null;
   const volumes = weeklyVolumes(s);
-  const totalSessions = Object.values(s.sessions).filter((x) => x.done || sessionVolume(x) > 0).length;
+  const totalSessions = new Set([
+    ...Object.entries(s.sessions).filter(([, session]) => session.done || sessionVolume(session) > 0).map(([date]) => date),
+    ...Object.entries(s.gymSessions).filter(([, session]) => session.done || session.exercises.length > 0).map(([date]) => date),
+  ]).size;
+  const gymHistory = Object.entries(s.gymSessions)
+    .filter(([, session]) => session.exercises.length > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const cardioMinutes = gymHistory.reduce(
+    (total, [, session]) => total + session.exercises.reduce(
+      (sum, exercise) => sum + (exercise.kind === "cardio" ? exercise.minutes ?? 0 : 0),
+      0,
+    ),
+    0,
+  );
+  const records = new Map<string, { kg: number; reps: number; date: string }>();
+  for (const [date, session] of gymHistory) {
+    for (const exercise of session.exercises) {
+      if (exercise.kind !== "strength") continue;
+      for (const set of exercise.sets) {
+        if (set.kg == null || set.reps == null) continue;
+        const previous = records.get(exercise.name);
+        if (!previous || set.kg > previous.kg || (set.kg === previous.kg && set.reps > previous.reps)) {
+          records.set(exercise.name, { kg: set.kg, reps: set.reps, date });
+        }
+      }
+    }
+  }
+  const personalRecords = [...records.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const recentGymSessions = [...gymHistory].reverse().slice(0, 5);
   const volTrend =
     volumes.length > 1 && volumes[0]![1] > 0
       ? ((volumes[volumes.length - 1]![1] - volumes[0]![1]) / volumes[0]![1]) * 100
@@ -92,6 +120,55 @@ function ProgressPage() {
             label="kg cette semaine"
           />
         </div>
+      </Panel>
+
+      <Panel title="Progression en salle" delay={125}>
+        {gymHistory.length === 0 ? (
+          <Empty>Enregistre ta première séance dans l'onglet Séance. Tes charges, répétitions et records apparaîtront ici.</Empty>
+        ) : (
+          <>
+            <div className="mb-3 grid grid-cols-3 gap-2">
+              <Plate value={String(gymHistory.length)} label="séances salle" />
+              <Plate value={String(Math.round(cardioMinutes))} label="minutes cardio" />
+              <Plate value={String(personalRecords.length)} label="exercices suivis" />
+            </div>
+            {personalRecords.length > 0 && (
+              <>
+                <div className="mb-2 text-[10px] uppercase tracking-[0.08em] text-ink-faint">Meilleure charge enregistrée</div>
+                <div className="space-y-2">
+                  {personalRecords.map(([name, record]) => (
+                    <div key={name} className="flex items-center justify-between gap-3 rounded-[10px] border border-line bg-surface-2 px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="truncate text-[12px] font-medium">{name}</div>
+                        <div className="mt-0.5 text-[9px] text-ink-faint">
+                          {new Date(`${record.date}T00:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
+                        </div>
+                      </div>
+                      <div className="shrink-0 font-mono text-[12px] font-semibold text-accent">
+                        {fmt(record.kg)} kg × {record.reps}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="mt-4 border-t border-line pt-3">
+              <div className="mb-2 text-[10px] uppercase tracking-[0.08em] text-ink-faint">Séances récentes</div>
+              <div className="space-y-2">
+                {recentGymSessions.map(([date, session]) => (
+                  <div key={date} className="flex items-center justify-between gap-3 text-[11px]">
+                    <span className="text-ink-dim">
+                      {new Date(`${date}T00:00:00`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })}
+                    </span>
+                    <span className="text-right text-ink-faint">
+                      {session.exercises.length} exercice(s) · {session.done ? "terminée" : "enregistrée"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </Panel>
 
       <Panel title="Tour de taille (au nombril)" delay={140}>

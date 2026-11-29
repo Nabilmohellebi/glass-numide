@@ -1,10 +1,10 @@
-// Store local : tout est conservé dans le localStorage du téléphone.
-// Aucun appel réseau, aucune donnée envoyée nulle part.
+// Store local : les données restent dans le navigateur de cet appareil.
+// Les anciennes pesées, repas et séances sont conservés lors de la migration vers le suivi salle.
 
 import { useSyncExternalStore } from "react";
 
 export const STORE_KEY = "cadran_v2";
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export type MealEntry = {
   id: string;
@@ -21,9 +21,26 @@ export type SetLog = { kg: number | null; reps: number | null };
 export type SessionLog = {
   dayKey: string;
   split: "simple" | "full";
-  /** index d'exercice -> séries */
   exos: Record<number, SetLog[]>;
   done?: boolean;
+};
+
+export type GymSetLog = { kg: number | null; reps: number | null };
+export type GymExerciseKind = "strength" | "cardio";
+export type GymExerciseLog = {
+  id: string;
+  name: string;
+  kind: GymExerciseKind;
+  sets: GymSetLog[];
+  minutes: number | null;
+  distanceKm: number | null;
+  notes: string;
+};
+export type GymSession = {
+  name: string;
+  exercises: GymExerciseLog[];
+  notes: string;
+  done: boolean;
 };
 
 export type Profile = {
@@ -35,7 +52,6 @@ export type Profile = {
   startDate: string;
 };
 
-/** Aliment personnel, valeurs toujours exprimées pour 100 g / 100 ml. */
 export type CustomFood = {
   id: string;
   name: string;
@@ -52,8 +68,8 @@ export type Reminders = {
   water: boolean;
   weighIn: boolean;
   workout: boolean;
-  weighInTime: string; // "HH:MM"
-  waterTimes: string[]; // ["10:00","14:00","18:00"]
+  weighInTime: string;
+  waterTimes: string[];
   workoutTime: string;
 };
 
@@ -61,18 +77,16 @@ export type AppState = {
   version: number;
   profile: Profile | null;
   split: "simple" | "full";
-  /** ISO date -> valeur */
   weights: Record<string, number>;
   waist: Record<string, number>;
   steps: Record<string, number>;
   water: Record<string, number>;
   checklists: Record<string, Record<number, boolean>>;
   meals: Record<string, MealEntry[]>;
-  /** ISO date -> séance du jour */
   sessions: Record<string, SessionLog>;
+  gymSessions: Record<string, GymSession>;
   notes: Record<string, string>;
   customFoods: Record<string, CustomFood>;
-  /** ISO date -> notation sommeil/énergie/stress */
   wellbeing: Record<string, Wellbeing>;
   reminders: Reminders;
 };
@@ -98,6 +112,7 @@ export const emptyState = (): AppState => ({
   checklists: {},
   meals: {},
   sessions: {},
+  gymSessions: {},
   notes: {},
   customFoods: {},
   wellbeing: {},
@@ -113,6 +128,7 @@ function read(): AppState {
     return {
       ...emptyState(),
       ...parsed,
+      gymSessions: parsed.gymSessions ?? {},
       reminders: { ...defaultReminders(), ...(parsed.reminders ?? {}) },
       version: SCHEMA_VERSION,
     };
@@ -125,14 +141,14 @@ let state: AppState = read();
 const listeners = new Set<() => void>();
 
 function emit() {
-  for (const l of listeners) l();
+  for (const listener of listeners) listener();
 }
 
 function persist() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
   } catch {
-    /* quota dépassé : on garde l'état en mémoire */
+    // L'état reste disponible en mémoire si le stockage du navigateur est plein.
   }
 }
 
@@ -148,7 +164,13 @@ export function update(fn: (draft: AppState) => AppState | void) {
 }
 
 export function replaceState(next: AppState) {
-  state = { ...emptyState(), ...next, version: SCHEMA_VERSION };
+  state = {
+    ...emptyState(),
+    ...next,
+    gymSessions: next.gymSessions ?? {},
+    reminders: { ...defaultReminders(), ...(next.reminders ?? {}) },
+    version: SCHEMA_VERSION,
+  };
   persist();
   emit();
 }
@@ -159,26 +181,24 @@ export function resetState() {
   emit();
 }
 
-function subscribe(cb: () => void) {
-  listeners.add(cb);
-  return () => {
-    listeners.delete(cb);
-  };
+function subscribe(callback: () => void) {
+  listeners.add(callback);
+  return () => listeners.delete(callback);
 }
 
 export function useStore(): AppState {
   return useSyncExternalStore(subscribe, getState, getState);
 }
 
-// ---------- Mutations ----------
+export const todayISO = (date: Date = new Date()) =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate()).toLocaleDateString("sv-SE");
 
-export const todayISO = (d: Date = new Date()) =>
-  new Date(d.getFullYear(), d.getMonth(), d.getDate()).toLocaleDateString("sv-SE");
+// ---------- Profil et suivi quotidien ----------
 
-export function setProfile(p: Profile) {
+export function setProfile(profile: Profile) {
   update((s) => {
-    s.profile = p;
-    if (!Object.keys(s.weights).length) s.weights[todayISO()] = p.startWeight;
+    s.profile = profile;
+    if (!Object.keys(s.weights).length) s.weights[todayISO()] = profile.startWeight;
   });
 }
 
@@ -217,8 +237,8 @@ export function setSteps(iso: string, steps: number) {
 
 export function addWater(iso: string, litres: number) {
   update((s) => {
-    const v = Math.max(0, Math.round(((s.water[iso] ?? 0) + litres) * 4) / 4);
-    s.water = { ...s.water, [iso]: v };
+    const value = Math.max(0, Math.round(((s.water[iso] ?? 0) + litres) * 4) / 4);
+    s.water = { ...s.water, [iso]: value };
   });
 }
 
@@ -229,6 +249,8 @@ export function toggleCheck(iso: string, index: number) {
     s.checklists = { ...s.checklists, [iso]: day };
   });
 }
+
+// ---------- Journal alimentaire ----------
 
 export function addMeal(iso: string, entry: Omit<MealEntry, "id">) {
   update((s) => {
@@ -242,51 +264,9 @@ export function addMeal(iso: string, entry: Omit<MealEntry, "id">) {
 
 export function removeMeal(iso: string, id: string) {
   update((s) => {
-    s.meals = { ...s.meals, [iso]: (s.meals[iso] ?? []).filter((m) => m.id !== id) };
+    s.meals = { ...s.meals, [iso]: (s.meals[iso] ?? []).filter((meal) => meal.id !== id) };
   });
 }
-
-export function setSplit(split: "simple" | "full") {
-  update((s) => {
-    s.split = split;
-  });
-}
-
-export function logSet(
-  iso: string,
-  dayKey: string,
-  split: "simple" | "full",
-  exoIndex: number,
-  setIndex: number,
-  value: SetLog,
-) {
-  update((s) => {
-    const prev: SessionLog = s.sessions[iso] ?? { dayKey, split, exos: {} };
-    const base = prev.dayKey === dayKey ? prev : { dayKey, split, exos: {} };
-    const exoSets = [...(base.exos[exoIndex] ?? [])];
-    while (exoSets.length <= setIndex) exoSets.push({ kg: null, reps: null });
-    exoSets[setIndex] = value;
-    s.sessions = {
-      ...s.sessions,
-      [iso]: { ...base, dayKey, split, exos: { ...base.exos, [exoIndex]: exoSets } },
-    };
-  });
-}
-
-export function finishSession(iso: string, dayKey: string, split: "simple" | "full") {
-  update((s) => {
-    const prev: SessionLog = s.sessions[iso] ?? { dayKey, split, exos: {} };
-    s.sessions = { ...s.sessions, [iso]: { ...prev, dayKey, split, done: !prev.done } };
-  });
-}
-
-export function setNote(iso: string, text: string) {
-  update((s) => {
-    s.notes = { ...s.notes, [iso]: text };
-  });
-}
-
-// ---------- Aliments personnels (saisie aux 100 g) ----------
 
 export function saveCustomFood(food: Omit<CustomFood, "id"> & { id?: string }) {
   const id = food.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -304,16 +284,157 @@ export function removeCustomFood(id: string) {
   });
 }
 
-// ---------- Bien-être (sommeil / énergie / stress) ----------
+// ---------- Ancien format de séances : conservé pour ne perdre aucune donnée ----------
 
-export function setWellbeing(iso: string, patch: Partial<Wellbeing>) {
+export function setSplit(split: "simple" | "full") {
   update((s) => {
-    const prev = s.wellbeing[iso] ?? { sleep: null, energy: null, stress: null };
-    s.wellbeing = { ...s.wellbeing, [iso]: { ...prev, ...patch } };
+    s.split = split;
   });
 }
 
-// ---------- Rappels ----------
+export function logSet(
+  iso: string,
+  dayKey: string,
+  split: "simple" | "full",
+  exoIndex: number,
+  setIndex: number,
+  value: SetLog,
+) {
+  update((s) => {
+    const previous: SessionLog = s.sessions[iso] ?? { dayKey, split, exos: {} };
+    const base = previous.dayKey === dayKey ? previous : { dayKey, split, exos: {} };
+    const sets = [...(base.exos[exoIndex] ?? [])];
+    while (sets.length <= setIndex) sets.push({ kg: null, reps: null });
+    sets[setIndex] = value;
+    s.sessions = {
+      ...s.sessions,
+      [iso]: { ...base, dayKey, split, exos: { ...base.exos, [exoIndex]: sets } },
+    };
+  });
+}
+
+export function finishSession(iso: string, dayKey: string, split: "simple" | "full") {
+  update((s) => {
+    const previous: SessionLog = s.sessions[iso] ?? { dayKey, split, exos: {} };
+    s.sessions = { ...s.sessions, [iso]: { ...previous, dayKey, split, done: !previous.done } };
+  });
+}
+
+// ---------- Nouveau journal libre de musculation et de cardio ----------
+
+function emptyGymSession(): GymSession {
+  return { name: "Séance de salle", exercises: [], notes: "", done: false };
+}
+
+export function addGymExercise(iso: string, name: string, kind: GymExerciseKind) {
+  const cleanName = name.trim();
+  if (!cleanName) return;
+  update((s) => {
+    const previous = s.gymSessions[iso] ?? emptyGymSession();
+    if (previous.exercises.some((exercise) => exercise.name.toLocaleLowerCase() === cleanName.toLocaleLowerCase())) return;
+    const exercise: GymExerciseLog = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: cleanName,
+      kind,
+      sets: kind === "strength" ? [{ kg: null, reps: null }, { kg: null, reps: null }, { kg: null, reps: null }] : [],
+      minutes: null,
+      distanceKm: null,
+      notes: "",
+    };
+    s.gymSessions = {
+      ...s.gymSessions,
+      [iso]: { ...previous, exercises: [...previous.exercises, exercise], done: false },
+    };
+  });
+}
+
+export function updateGymSet(iso: string, exerciseId: string, setIndex: number, value: GymSetLog) {
+  update((s) => {
+    const session = s.gymSessions[iso];
+    if (!session) return;
+    const exercises = session.exercises.map((exercise) => {
+      if (exercise.id !== exerciseId) return exercise;
+      const sets = [...exercise.sets];
+      while (sets.length <= setIndex) sets.push({ kg: null, reps: null });
+      sets[setIndex] = value;
+      return { ...exercise, sets };
+    });
+    s.gymSessions = { ...s.gymSessions, [iso]: { ...session, exercises, done: false } };
+  });
+}
+
+export function addGymSet(iso: string, exerciseId: string) {
+  update((s) => {
+    const session = s.gymSessions[iso];
+    if (!session) return;
+    const exercises = session.exercises.map((exercise) =>
+      exercise.id === exerciseId
+        ? { ...exercise, sets: [...exercise.sets, { kg: null, reps: null }] }
+        : exercise,
+    );
+    s.gymSessions = { ...s.gymSessions, [iso]: { ...session, exercises, done: false } };
+  });
+}
+
+export function updateGymCardio(
+  iso: string,
+  exerciseId: string,
+  patch: Partial<Pick<GymExerciseLog, "minutes" | "distanceKm" | "notes">>,
+) {
+  update((s) => {
+    const session = s.gymSessions[iso];
+    if (!session) return;
+    const exercises = session.exercises.map((exercise) =>
+      exercise.id === exerciseId ? { ...exercise, ...patch } : exercise,
+    );
+    s.gymSessions = { ...s.gymSessions, [iso]: { ...session, exercises, done: false } };
+  });
+}
+
+export function removeGymExercise(iso: string, exerciseId: string) {
+  update((s) => {
+    const session = s.gymSessions[iso];
+    if (!session) return;
+    const exercises = session.exercises.filter((exercise) => exercise.id !== exerciseId);
+    const next = { ...s.gymSessions };
+    if (!exercises.length && !session.notes.trim()) {
+      delete next[iso];
+    } else {
+      next[iso] = { ...session, exercises, done: false };
+    }
+    s.gymSessions = next;
+  });
+}
+
+export function updateGymSessionNotes(iso: string, notes: string) {
+  update((s) => {
+    const previous = s.gymSessions[iso] ?? emptyGymSession();
+    s.gymSessions = { ...s.gymSessions, [iso]: { ...previous, notes, done: false } };
+  });
+}
+
+export function finishGymSession(iso: string) {
+  update((s) => {
+    const session = s.gymSessions[iso];
+    if (!session || !session.exercises.length) return;
+    s.gymSessions = { ...s.gymSessions, [iso]: { ...session, done: !session.done } };
+  });
+}
+
+// ---------- Bien-être et rappels ----------
+
+export function setWellbeing(iso: string, patch: Partial<Wellbeing>) {
+  update((s) => {
+    const previous = s.wellbeing[iso] ?? { sleep: null, energy: null, stress: null };
+    s.wellbeing = { ...s.wellbeing, [iso]: { ...previous, ...patch } };
+  });
+}
+
+export function setNote(iso: string, text: string) {
+  update((s) => {
+    s.notes = { ...s.notes, [iso]: text };
+  });
+}
 
 export function setReminders(patch: Partial<Reminders>) {
   update((s) => {

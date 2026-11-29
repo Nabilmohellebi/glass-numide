@@ -1,224 +1,313 @@
-// Séance : choix du split, jour, saisie des séries, dernière performance, minuteur.
+// Journal de salle : séances libres, séries, charges, répétitions et cardio.
 
 import { useState } from "react";
-import { Button, Panel, Plate, SectionTitle, useToast } from "../components/ui-kit";
+import { Button, Panel, SectionTitle, useToast } from "../components/ui-kit";
 import { RestTimer } from "../components/rest-timer";
-import { DAYS_FR, REST_KEYS, SPLITS, type Exo } from "../lib/program";
-import { finishSession, logSet, setSplit, todayISO, useStore, type SetLog } from "../lib/store";
-import { lastPerf, sessionVolume, sessionsThisWeek, stepTarget } from "../lib/calc";
+import {
+  addGymExercise,
+  addGymSet,
+  finishGymSession,
+  removeGymExercise,
+  todayISO,
+  updateGymCardio,
+  updateGymSet,
+  updateGymSessionNotes,
+  useStore,
+  type GymExerciseKind,
+  type GymExerciseLog,
+  type GymSetLog,
+} from "../lib/store";
+import { lastGymPerformance, sessionsThisWeek } from "../lib/calc";
+
+const EXERCISES: { name: string; kind: GymExerciseKind }[] = [
+  { name: "Chest press (machine)", kind: "strength" },
+  { name: "Développé couché", kind: "strength" },
+  { name: "Développé incliné", kind: "strength" },
+  { name: "Pec deck", kind: "strength" },
+  { name: "Tirage vertical", kind: "strength" },
+  { name: "Rowing assis", kind: "strength" },
+  { name: "Rowing machine", kind: "strength" },
+  { name: "Shoulder press", kind: "strength" },
+  { name: "Élévations latérales", kind: "strength" },
+  { name: "Curl biceps", kind: "strength" },
+  { name: "Extension triceps poulie", kind: "strength" },
+  { name: "Presse à cuisses", kind: "strength" },
+  { name: "Leg extension", kind: "strength" },
+  { name: "Leg curl", kind: "strength" },
+  { name: "Hip thrust", kind: "strength" },
+  { name: "Mollets machine", kind: "strength" },
+  { name: "Abdominaux machine", kind: "strength" },
+  { name: "Tapis de course", kind: "cardio" },
+  { name: "Vélo", kind: "cardio" },
+  { name: "Vélo elliptique", kind: "cardio" },
+  { name: "Rameur", kind: "cardio" },
+  { name: "Escaliers", kind: "cardio" },
+];
+
+function formatDate(iso: string) {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function numberOrNull(value: string): number | null {
+  if (!value.trim()) return null;
+  const number = Number(value.replace(",", "."));
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+function previousSummary(exercise: GymExerciseLog): string {
+  if (exercise.kind === "cardio") {
+    const values = [
+      exercise.minutes != null ? `${exercise.minutes} min` : null,
+      exercise.distanceKm != null ? `${exercise.distanceKm} km` : null,
+    ].filter(Boolean);
+    return values.join(" · ") || "Aucune donnée";
+  }
+  return exercise.sets
+    .filter((set) => set.kg != null || set.reps != null)
+    .map((set) => `${set.kg ?? "—"} kg × ${set.reps ?? "—"}`)
+    .join(" · ") || "Aucune série renseignée";
+}
 
 function WorkoutPage() {
   const s = useStore();
-  const iso = todayISO();
+  const today = todayISO();
+  const [date, setDate] = useState(today);
+  const [choice, setChoice] = useState(EXERCISES[0]!.name);
+  const [customName, setCustomName] = useState("");
+  const [customKind, setCustomKind] = useState<GymExerciseKind>("strength");
   const { toast, node } = useToast();
-  const todayName = DAYS_FR[new Date().getDay()]!;
-  const [day, setDay] = useState<string>(todayName);
 
-  const split = SPLITS[s.split];
-  const dayKey = split.week[day] ?? "repos";
-  const isRest = REST_KEYS.includes(dayKey);
-  const workout = isRest ? null : split.days[dayKey]!;
-  const isToday = day === todayName;
-  const session = isToday ? s.sessions[iso] : undefined;
-  const activeSession = session?.dayKey === dayKey ? session : undefined;
-  const volume = sessionVolume(activeSession);
+  const session = s.gymSessions[date];
+  const exercises = session?.exercises ?? [];
+  const addSelectedExercise = () => {
+    const name = customName.trim() || choice;
+    const kind = customName.trim()
+      ? customKind
+      : EXERCISES.find((exercise) => exercise.name === choice)?.kind ?? "strength";
+    if (!name) return toast("Choisis un exercice ou saisis son nom.");
+    if (exercises.some((exercise) => exercise.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      return toast("Cet exercice est déjà dans la séance.");
+    }
+    addGymExercise(date, name, kind);
+    setCustomName("");
+    toast("Exercice ajouté");
+  };
+
+  const strengthCount = exercises.filter((exercise) => exercise.kind === "strength").length;
+  const cardioCount = exercises.filter((exercise) => exercise.kind === "cardio").length;
 
   return (
     <>
       {node}
-      <SectionTitle sub={split.description}>Séance</SectionTitle>
+      <SectionTitle sub="Enregistre ce que tu fais réellement à la salle, exercice par exercice.">Séance</SectionTitle>
 
-      <div className="mb-3.5 flex gap-2">
-        {(["simple", "full"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setSplit(k)}
-            className={`flex-1 rounded-[10px] border py-2.5 text-[12.5px] transition ${
-              s.split === k ? "border-accent bg-accent/10 text-ink" : "border-line bg-surface-2 text-ink-dim"
-            }`}
-          >
-            {SPLITS[k].label}
-          </button>
-        ))}
-      </div>
+      <Panel title="Date de la séance">
+        <input
+          className="field"
+          type="date"
+          value={date}
+          min={s.profile?.startDate}
+          max={today}
+          onChange={(event) => setDate(event.target.value)}
+        />
+        <p className="mt-2 text-[11px] text-ink-faint">{formatDate(date)}</p>
+      </Panel>
 
-      <div className="mb-3.5 flex gap-1.5 overflow-x-auto pb-1">
-        {Object.keys(split.week).map((d) => {
-          const key = split.week[d]!;
-          const rest = REST_KEYS.includes(key);
-          const active = d === day;
-          return (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDay(d)}
-              className={`shrink-0 rounded-full border px-3 py-1.5 font-mono text-[11px] transition ${
-                active
-                  ? "border-accent bg-accent font-semibold text-[#0a0a0b]"
-                  : rest
-                    ? "border-line bg-surface text-ink-faint"
-                    : "border-line bg-surface-2 text-ink-dim"
-              }`}
-            >
-              {d.slice(0, 3)}
-              {d === todayName && <span className={active ? "text-[#0a0a0b]" : "text-accent"}> •</span>}
-            </button>
-          );
-        })}
-      </div>
+      {date === today && <RestTimer />}
 
-      {isRest ? (
-        <Panel title="Récupération">
-          <p className="text-[13.5px] leading-relaxed text-ink-dim">
-            {dayKey === "repos"
-              ? "Repos complet. Étirements 10 min, marche libre si tu en as envie. C'est le jour où le muscle se construit."
-              : dayKey === "marche-longue"
-                ? "Marche longue : 60 à 75 min à rythme tranquille, en une ou deux fois."
-                : "Marche 45 à 60 min + 5 min de gainage."}
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <Plate value={stepTarget(s).toLocaleString("fr-FR")} label="pas visés" tone="accent" />
-            <Plate value={`${sessionsThisWeek(s)}`} label="séances cette semaine" />
-          </div>
-        </Panel>
-      ) : (
-        <>
-          {isToday && <RestTimer />}
-          <Panel
-            title={`${workout!.name} — ${workout!.focus}`}
-            action={
-              <span className="font-mono text-[11px] text-ink-faint">
-                {volume > 0 ? `${Math.round(volume).toLocaleString("fr-FR")} kg soulevés` : ""}
-              </span>
-            }
-          >
-            {workout!.exos.map((exo, i) => (
-              <ExoRow
-                key={i}
-                exo={exo}
-                index={i}
-                dayKey={dayKey}
-                iso={iso}
-                editable={isToday}
-                split={s.split}
-                sets={activeSession?.exos[i]}
-                last={lastPerf(s, dayKey, i, iso)}
-              />
+      <Panel
+        title="Ajouter un exercice"
+        action={<span className="font-mono text-[10px] text-ink-faint">{sessionsThisWeek(s)} séances cette semaine</span>}
+      >
+        <label className="mb-2 block text-[11px] uppercase tracking-[0.06em] text-ink-faint">Exercice courant</label>
+        <select className="field mb-3" value={choice} onChange={(event) => setChoice(event.target.value)}>
+          <optgroup label="Musculation">
+            {EXERCISES.filter((exercise) => exercise.kind === "strength").map((exercise) => (
+              <option key={exercise.name} value={exercise.name}>{exercise.name}</option>
             ))}
-          </Panel>
+          </optgroup>
+          <optgroup label="Cardio">
+            {EXERCISES.filter((exercise) => exercise.kind === "cardio").map((exercise) => (
+              <option key={exercise.name} value={exercise.name}>{exercise.name}</option>
+            ))}
+          </optgroup>
+        </select>
+        <Button className="w-full" onClick={addSelectedExercise}>+ Ajouter à la séance</Button>
 
-          {isToday && (
+        <div className="my-3 flex items-center gap-2">
+          <div className="h-px flex-1 bg-line" />
+          <span className="text-[10px] text-ink-faint">OU PERSONNALISER</span>
+          <div className="h-px flex-1 bg-line" />
+        </div>
+        <input
+          className="field mb-2"
+          value={customName}
+          onChange={(event) => setCustomName(event.target.value)}
+          placeholder="Ex. : machine spécifique de ta salle"
+          maxLength={60}
+        />
+        <div className="flex gap-2">
+          <select className="field min-w-0 flex-1" value={customKind} onChange={(event) => setCustomKind(event.target.value as GymExerciseKind)}>
+            <option value="strength">Musculation</option>
+            <option value="cardio">Cardio</option>
+          </select>
+          <Button variant="ghost" onClick={addSelectedExercise} disabled={!customName.trim()}>Ajouter</Button>
+        </div>
+      </Panel>
+
+      <Panel
+        title={session?.name ?? "Ta séance"}
+        action={
+          <span className={`rounded-full px-2.5 py-1 text-[10px] ${session?.done ? "bg-good/15 text-good" : "bg-surface-2 text-ink-faint"}`}>
+            {session?.done ? "Terminée" : exercises.length ? "En cours" : "À commencer"}
+          </span>
+        }
+      >
+        {exercises.length === 0 ? (
+          <div className="py-5 text-center">
+            <div className="mb-2 text-2xl">🏋️</div>
+            <p className="text-[13px] text-ink-dim">Aucun exercice enregistré pour cette date.</p>
+            <p className="mt-1 text-[11px] text-ink-faint">Ajoute les exercices de ta séance, puis note chaque série.</p>
+          </div>
+        ) : (
+          <>
+            <div className="mb-3 grid grid-cols-3 gap-2">
+              <Stat value={String(exercises.length)} label="exercices" />
+              <Stat value={String(strengthCount)} label="musculation" />
+              <Stat value={String(cardioCount)} label="cardio" />
+            </div>
+            <div className="space-y-3">
+              {exercises.map((exercise) => (
+                <ExerciseCard
+                  key={exercise.id}
+                  exercise={exercise}
+                  date={date}
+                  previous={lastGymPerformance(s, exercise.name, date)}
+                  onSetChange={(index, value) => updateGymSet(date, exercise.id, index, value)}
+                  onAddSet={() => addGymSet(date, exercise.id)}
+                  onCardioChange={(patch) => updateGymCardio(date, exercise.id, patch)}
+                  onRemove={() => removeGymExercise(date, exercise.id)}
+                />
+              ))}
+            </div>
+            <label className="mt-4 block text-[11px] uppercase tracking-[0.06em] text-ink-faint">Notes de séance</label>
+            <textarea
+              className="field mt-1 min-h-20 resize-y text-[12px]"
+              value={session?.notes ?? ""}
+              onChange={(event) => updateGymSessionNotes(date, event.target.value)}
+              placeholder="Énergie, sensations, remarques du coach, douleur à signaler..."
+            />
             <Button
-              className="mb-3.5 w-full"
-              variant={activeSession?.done ? "ghost" : "solid"}
+              className="mt-3 w-full"
+              variant={session?.done ? "ghost" : "solid"}
               onClick={() => {
-                finishSession(iso, dayKey, s.split);
-                toast(activeSession?.done ? "Séance rouverte" : "Séance validée. Bien joué.");
+                finishGymSession(date);
+                toast(session?.done ? "Séance rouverte" : "Séance terminée et enregistrée");
               }}
             >
-              {activeSession?.done ? "Séance validée ✓" : "Terminer la séance"}
+              {session?.done ? "Rouvrir la séance" : "Terminer la séance"}
             </Button>
-          )}
-          {!isToday && (
-            <p className="mb-3.5 px-1 text-[11.5px] text-ink-faint">
-              Aperçu d'un autre jour — la saisie n'est possible que sur la séance du jour.
-            </p>
-          )}
-        </>
-      )}
+          </>
+        )}
+      </Panel>
     </>
   );
 }
 
-function ExoRow({
-  exo,
-  index,
-  dayKey,
-  iso,
-  editable,
-  split,
-  sets,
-  last,
+function ExerciseCard({
+  exercise,
+  date,
+  previous,
+  onSetChange,
+  onAddSet,
+  onCardioChange,
+  onRemove,
 }: {
-  exo: Exo;
-  index: number;
-  dayKey: string;
-  iso: string;
-  editable: boolean;
-  split: "simple" | "full";
-  sets?: SetLog[];
-  last: { iso: string; sets: SetLog[] } | null;
+  exercise: GymExerciseLog;
+  date: string;
+  previous: { iso: string; exercise: GymExerciseLog } | null;
+  onSetChange: (index: number, value: GymSetLog) => void;
+  onAddSet: () => void;
+  onCardioChange: (patch: Partial<Pick<GymExerciseLog, "minutes" | "distanceKm" | "notes">>) => void;
+  onRemove: () => void;
 }) {
-  const lastText = last
-    ? last.sets
-        .filter((st) => st.kg || st.reps)
-        .map((st) => `${st.kg ? `${st.kg}kg` : "—"}×${st.reps ?? "—"}`)
-        .join("  ")
-    : null;
-
   return (
-    <div className="border-b border-line py-3 last:border-b-0">
-      <div className="flex items-start justify-between gap-3">
+    <div className="rounded-[14px] border border-line bg-surface-2/60 p-3">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[14px] font-medium">{exo.n}</div>
-          {exo.note && <div className="mt-0.5 text-[11px] text-ink-faint">{exo.note}</div>}
+          <div className="text-[13.5px] font-semibold">{exercise.name}</div>
+          <div className="mt-0.5 text-[10px] uppercase tracking-[0.05em] text-ink-faint">
+            {exercise.kind === "strength" ? "Musculation · kg × répétitions" : "Cardio · durée et distance"}
+          </div>
         </div>
-        <div className="shrink-0 font-mono text-[12px] text-ink-dim">
-          {exo.sets} × {exo.reps}
-        </div>
+        <button type="button" onClick={onRemove} className="rounded-md px-2 text-lg leading-5 text-ink-faint" aria-label={`Supprimer ${exercise.name}`}>×</button>
       </div>
 
-      {lastText && (
-        <div className="mt-1.5 font-mono text-[10.5px] text-accent">
-          dernière fois : {lastText} <span className="text-ink-faint">— bats ça</span>
+      {previous && (
+        <div className="mt-2 rounded-[9px] bg-surface px-2.5 py-2">
+          <div className="text-[9px] uppercase tracking-[0.06em] text-ink-faint">
+            Dernière fois · {new Date(`${previous.iso}T00:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
+          </div>
+          <div className="mt-0.5 font-mono text-[10.5px] text-accent">{previousSummary(previous.exercise)}</div>
         </div>
       )}
 
-      {editable && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {Array.from({ length: exo.sets }).map((_, si) => (
-            <SetInput key={si} value={sets?.[si]} bw={exo.bw} onChange={(v) => logSet(iso, dayKey, split, index, si, v)} />
+      {exercise.kind === "strength" ? (
+        <>
+          <div className="mt-3 grid grid-cols-[52px_1fr_1fr] items-center gap-2 text-[9px] uppercase tracking-[0.05em] text-ink-faint">
+            <span>Série</span><span>Charge (kg)</span><span>Répétitions</span>
+          </div>
+          {exercise.sets.map((set, index) => (
+            <div key={index} className="mt-1.5 grid grid-cols-[52px_1fr_1fr] items-center gap-2">
+              <span className="font-mono text-[11px] text-ink-faint">#{index + 1}</span>
+              <input
+                className="field min-w-0 py-2 text-center text-[13px]"
+                type="number"
+                min="0"
+                step="0.5"
+                inputMode="decimal"
+                placeholder="kg"
+                value={set.kg ?? ""}
+                onChange={(event) => onSetChange(index, { ...set, kg: numberOrNull(event.target.value) })}
+              />
+              <input
+                className="field min-w-0 py-2 text-center text-[13px]"
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                placeholder="reps"
+                value={set.reps ?? ""}
+                onChange={(event) => onSetChange(index, { ...set, reps: numberOrNull(event.target.value) })}
+              />
+            </div>
           ))}
+          <button type="button" onClick={onAddSet} className="mt-2 text-[11px] font-semibold text-accent">+ Ajouter une série</button>
+        </>
+      ) : (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <label className="text-[10px] text-ink-faint">Durée (minutes)
+            <input className="field mt-1 py-2 text-[13px]" type="number" min="0" step="1" placeholder="20" value={exercise.minutes ?? ""} onChange={(event) => onCardioChange({ minutes: numberOrNull(event.target.value) })} />
+          </label>
+          <label className="text-[10px] text-ink-faint">Distance (km)
+            <input className="field mt-1 py-2 text-[13px]" type="number" min="0" step="0.1" placeholder="2.5" value={exercise.distanceKm ?? ""} onChange={(event) => onCardioChange({ distanceKm: numberOrNull(event.target.value) })} />
+          </label>
         </div>
+      )}
+      {exercise.kind === "cardio" && (
+        <input className="field mt-2 py-2 text-[11px]" value={exercise.notes} onChange={(event) => onCardioChange({ notes: event.target.value })} placeholder="Vitesse, inclinaison, résistance..." />
       )}
     </div>
   );
 }
 
-function SetInput({ value, bw, onChange }: { value?: SetLog; bw?: boolean; onChange: (v: SetLog) => void }) {
-  const kg = value?.kg ?? null;
-  const reps = value?.reps ?? null;
-  const filled = kg !== null || reps !== null;
-  return (
-    <div
-      className={`flex items-center gap-0.5 rounded-[9px] border px-1.5 py-1 ${
-        filled ? "border-accent/60 bg-accent/8" : "border-line bg-surface-2"
-      }`}
-    >
-      {!bw && (
-        <>
-          <input
-            type="number"
-            inputMode="decimal"
-            placeholder="kg"
-            value={kg ?? ""}
-            onChange={(e) => onChange({ kg: e.target.value === "" ? null : parseFloat(e.target.value), reps })}
-            className="w-9 bg-transparent text-center font-mono text-[12px] outline-none"
-          />
-          <span className="text-[10px] text-ink-faint">×</span>
-        </>
-      )}
-      <input
-        type="number"
-        inputMode="numeric"
-        placeholder={bw ? "reps / s" : "reps"}
-        value={reps ?? ""}
-        onChange={(e) => onChange({ kg, reps: e.target.value === "" ? null : parseInt(e.target.value, 10) })}
-        className={`bg-transparent text-center font-mono text-[12px] outline-none ${bw ? "w-16" : "w-9"}`}
-      />
-    </div>
-  );
+function Stat({ value, label }: { value: string; label: string }) {
+  return <div className="rounded-[10px] border border-line bg-surface-2 px-1.5 py-2 text-center"><div className="font-mono text-[15px] font-semibold">{value}</div><div className="mt-0.5 text-[9px] uppercase text-ink-faint">{label}</div></div>;
 }
 
 export default WorkoutPage;

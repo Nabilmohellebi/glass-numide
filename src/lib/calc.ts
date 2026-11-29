@@ -189,7 +189,7 @@ export function lastGymPerformance(
 ): { iso: string; exercise: GymExerciseLog } | null {
   const normalized = exerciseName.trim().toLocaleLowerCase();
   const dates = Object.keys(s.gymSessions ?? {})
-    .filter((date) => date !== excludeISO)
+    .filter((date) => date < excludeISO)
     .sort()
     .reverse();
   for (const iso of dates) {

@@ -19,8 +19,7 @@ import {
   stepTarget,
   weeklyRate,
 } from "../lib/calc";
-import { energyToday } from "../lib/energy";
-import { CHECKLIST, DAYS_FR, REST_KEYS, SPLITS, WATER_TARGET_L } from "../lib/program";
+import { CHECKLIST, WATER_TARGET_L } from "../lib/program";
 
 function Dashboard() {
   const s = useStore();
@@ -42,15 +41,10 @@ function Dashboard() {
   const stepGoal = stepTarget(s);
   const checks = s.checklists[iso] ?? {};
   const checkDone = Object.values(checks).filter(Boolean).length;
-  const energy = energyToday(s, iso);
   const wb = s.wellbeing[iso] ?? { sleep: null, energy: null, stress: null };
 
-  const dayName = DAYS_FR[new Date().getDay()]!;
-  const split = SPLITS[s.split];
-  const dayKey = split.week[dayName]!;
-  const isRest = REST_KEYS.includes(dayKey);
-  const workout = isRest ? null : split.days[dayKey]!;
-  const sessionDone = s.sessions[iso]?.done;
+  const gymSession = s.gymSessions[iso];
+  const sessionDone = gymSession?.done ?? s.sessions[iso]?.done ?? false;
 
   const saveWeight = () => {
     const v = parseFloat(w.replace(",", "."));
@@ -106,26 +100,6 @@ function Dashboard() {
         </div>
       ))}
 
-      {energy && (
-        <div className="rise mb-3.5 grid grid-cols-2 gap-3" style={{ animationDelay: "60ms" }}>
-          <div className="panel p-4">
-            <div className="text-[10.5px] tracking-[0.08em] text-ink-faint uppercase">Dépense estimée</div>
-            <div className="display mt-1 text-[32px] leading-none">{Math.round(energy.totalOut)}</div>
-            <div className="font-mono text-[10.5px] text-ink-faint">kcal aujourd'hui</div>
-          </div>
-          <div className="panel p-4">
-            <div className="text-[10.5px] tracking-[0.08em] text-ink-faint uppercase">Déficit réel</div>
-            <div className={`display mt-1 text-[32px] leading-none ${energy.deficit >= 0 ? "text-good" : "text-bad"}`}>
-              {energy.deficit >= 0 ? "−" : "+"}
-              {Math.abs(Math.round(energy.deficit))}
-            </div>
-            <div className="font-mono text-[10.5px] text-ink-faint">
-              {Math.round(energy.intake)} kcal mangées / {Math.round(energy.totalOut)} brûlées
-            </div>
-          </div>
-        </div>
-      )}
-
       <Panel title="Pesée du matin" delay={80}>
         <div className="flex gap-2">
           <input
@@ -163,7 +137,7 @@ function Dashboard() {
       </Panel>
 
       <Panel
-        title="Séance du jour"
+        title="Musculation"
         delay={160}
         action={
           <Link href="/seance" className="display text-[11px] tracking-[0.08em] text-accent">
@@ -171,34 +145,22 @@ function Dashboard() {
           </Link>
         }
       >
-        {isRest ? (
-          <div className="text-[13px] text-ink-dim">
-            {dayKey === "repos"
-              ? "Repos actif — étirements 10 min, marche libre."
-              : dayKey === "marche-longue"
-                ? "Marche longue : 60 à 75 min à rythme tranquille."
-                : "Marche 45 à 60 min + gainage."}
-          </div>
-        ) : (
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="display text-[15px]">{workout!.name}</div>
-              <div className="text-[12px] text-ink-faint">
-                {workout!.focus} · {workout!.exos.length} exercices
-              </div>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="display text-[15px]">Entraînement en salle</div>
+            <div className="text-[12px] text-ink-faint">
+              {gymSession?.exercises.length
+                ? `${gymSession.exercises.length} exercice(s) enregistré(s)`
+                : "Ajoute les machines, charges et répétitions de ta séance."}
             </div>
-            <span
-              className={`display rounded-full px-2.5 py-1 text-[10px] ${
-                sessionDone ? "bg-good/15 text-good" : "bg-surface-2 text-ink-faint"
-              }`}
-            >
-              {sessionDone ? "faite" : "à faire"}
-            </span>
           </div>
-        )}
+          <span className={`display rounded-full px-2.5 py-1 text-[10px] ${sessionDone ? "bg-good/15 text-good" : "bg-surface-2 text-ink-faint"}`}>
+            {sessionDone ? "terminée" : gymSession?.exercises.length ? "en cours" : "à noter"}
+          </span>
+        </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <Plate value={`${sessionsThisWeek(s)}`} label="séances cette semaine" />
-          <Plate value={split.short} label="format actuel" />
+          <Plate value={String(gymSession?.exercises.length ?? 0)} label="exercices notés aujourd'hui" />
         </div>
       </Panel>
 

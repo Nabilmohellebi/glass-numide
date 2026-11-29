@@ -24,6 +24,10 @@ const EXERCISES: { name: string; kind: GymExerciseKind }[] = [
   { name: "Développé couché", kind: "strength" },
   { name: "Développé incliné", kind: "strength" },
   { name: "Pec deck", kind: "strength" },
+  { name: "Développé-assis à la machine", kind: "strength" },
+  { name: "Tirage au menton avec barre", kind: "strength" },
+  { name: "Développé-avant avec barre", kind: "strength" },
+  { name: "Tirage nuque à la poulie", kind: "strength" },
   { name: "Tirage vertical", kind: "strength" },
   { name: "Rowing assis", kind: "strength" },
   { name: "Rowing machine", kind: "strength" },
@@ -31,9 +35,15 @@ const EXERCISES: { name: string; kind: GymExerciseKind }[] = [
   { name: "Élévations latérales", kind: "strength" },
   { name: "Curl biceps", kind: "strength" },
   { name: "Extension triceps poulie", kind: "strength" },
+  { name: "Leg presse", kind: "strength" },
+  { name: "Hack squat", kind: "strength" },
+  { name: "Leg curl", kind: "strength" },
+  { name: "Extension lombaire", kind: "strength" },
+  { name: "Curl avec haltère", kind: "strength" },
+  { name: "Extension-couché avec barre", kind: "strength" },
+  { name: "Mollets assis", kind: "strength" },
   { name: "Presse à cuisses", kind: "strength" },
   { name: "Leg extension", kind: "strength" },
-  { name: "Leg curl", kind: "strength" },
   { name: "Hip thrust", kind: "strength" },
   { name: "Mollets machine", kind: "strength" },
   { name: "Abdominaux machine", kind: "strength" },
@@ -42,6 +52,21 @@ const EXERCISES: { name: string; kind: GymExerciseKind }[] = [
   { name: "Vélo elliptique", kind: "cardio" },
   { name: "Rameur", kind: "cardio" },
   { name: "Escaliers", kind: "cardio" },
+];
+
+const LEVEL_B_EXERCISES = [
+  "Pec deck",
+  "Développé-assis à la machine",
+  "Tirage au menton avec barre",
+  "Développé-avant avec barre",
+  "Tirage nuque à la poulie",
+  "Leg presse",
+  "Hack squat",
+  "Leg curl",
+  "Extension lombaire",
+  "Curl avec haltère",
+  "Extension-couché avec barre",
+  "Mollets assis",
 ];
 
 function formatDate(iso: string) {
@@ -98,6 +123,19 @@ function WorkoutPage() {
     toast("Exercice ajouté");
   };
 
+  const addLevelBSession = () => {
+    let added = 0;
+    for (const name of LEVEL_B_EXERCISES) {
+      const alreadyExists = (s.gymSessions[date]?.exercises ?? []).some(
+        (exercise) => exercise.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+      );
+      if (alreadyExists) continue;
+      addGymExercise(date, name, "strength", 10);
+      added += 1;
+    }
+    toast(added ? `Séance Niveau B : ${added} exercice(s) ajouté(s)` : "Les exercices du Niveau B sont déjà présents.");
+  };
+
   const strengthCount = exercises.filter((exercise) => exercise.kind === "strength").length;
   const cardioCount = exercises.filter((exercise) => exercise.kind === "cardio").length;
 
@@ -138,6 +176,12 @@ function WorkoutPage() {
           </optgroup>
         </select>
         <Button className="w-full" onClick={addSelectedExercise}>+ Ajouter à la séance</Button>
+        <Button className="mt-2 w-full" variant="ghost" onClick={addLevelBSession}>
+          Charger la séance Niveau B · 3 × 10
+        </Button>
+        <p className="mt-1.5 text-[10px] leading-relaxed text-ink-faint">
+          Ajoute les exercices lisibles sur la fiche de ta salle. Tu peux ensuite en retirer ou en compléter.
+        </p>
 
         <div className="my-3 flex items-center gap-2">
           <div className="h-px flex-1 bg-line" />
@@ -244,6 +288,11 @@ function ExerciseCard({
           <div className="mt-0.5 text-[10px] uppercase tracking-[0.05em] text-ink-faint">
             {exercise.kind === "strength" ? "Musculation · kg × répétitions" : "Cardio · durée et distance"}
           </div>
+          {exercise.kind === "strength" && exercise.targetReps != null && (
+            <div className="mt-1 text-[10px] font-medium text-accent">
+              Programme : {exercise.targetSets ?? 3} séries × {exercise.targetReps} répétitions
+            </div>
+          )}
         </div>
         <button type="button" onClick={onRemove} className="rounded-md px-2 text-lg leading-5 text-ink-faint" aria-label={`Supprimer ${exercise.name}`}>×</button>
       </div>

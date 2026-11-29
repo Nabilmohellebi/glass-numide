@@ -11,7 +11,7 @@ const TABS = [
   { href: "/nutrition", label: "Repas", icon: PlateIcon },
   { href: "/seance", label: "Séance", icon: DumbbellIcon },
   { href: "/progres", label: "Progrès", icon: ChartIcon },
-  { href: "/guide", label: "Guide", icon: BookIcon },
+  { href: "/guide", label: "Conseils", icon: BookIcon },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
